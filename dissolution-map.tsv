@@ -225,7 +225,7 @@ highlighters/tree-sitter/tree-sitter.json	highlighters/tree-sitter/tree-sitter.j
 invest/README.md	ussr/invest/README.md
 kiev.su	ussr/kiev.su
 manifest.json	ussr/manifest.json
-moscow.mk	ussr/moscow.mk
+moscow.mk	moscow/moscow.mk
 research/README.md	research/README.md
 research/neuroslop_enrichment_and_refining.md	research/neuroslop_enrichment_and_refining.md
 research/refine_and_enrich.md	research/refine_and_enrich.md
