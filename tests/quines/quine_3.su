@@ -1,0 +1,2 @@
+set(q): "set(q): \"STR\"\ntemplate(_): \"STR\" q"
+template(_): "STR" q

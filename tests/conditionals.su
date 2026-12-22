@@ -1,0 +1,22 @@
+init(ret): arg_cnt arg_vec [ 
+    # USSR second program
+
+    set(name): "USSR"
+    set(a): 5
+    set(b): 20
+
+    add(result): a b
+
+    print(output): name
+    print(output2): result
+
+    if(val): {a > 9} [
+        print(output3): "A is greater than 9"
+    ]
+    elif(_): {a > 3} [
+        print(output3): "A is greater than 3 but not 9"
+    ]
+    else(_): [
+        print(output3): "A is lower than 4"
+    ]
+]

@@ -1,0 +1,215 @@
+# Makefile.msc - MSVC build, invoked as:
+#
+#     nmake /f Makefile.msc
+#
+# Requires cl.exe (a "Developer Command Prompt for VS" shell) and
+# win_bison.exe / win_flex.exe on PATH.
+#
+# All sources live under src\. Windows-only replacements live under
+# src\win\.
+#
+# Object files are written next to their sources.
+
+CC      = cl.exe
+RC      = rc.exe
+BISON   = win_bison.exe
+FLEX    = win_flex.exe
+
+SRC     = src
+WIN     = src\win
+
+# Petersburg GUI: pass GLFW_DIR, a GLFW Windows binary release (the folder
+# with include\ and lib-vc2022\), e.g.
+#
+#     nmake /f Makefile.msc GLFW_DIR=C:\glfw-3.5.1.bin.WIN64
+#
+# ussr.exe then links the GLFW DLL (glfw3dll.lib), so glfw3.dll from the
+# same folder must ship next to it. GLFW_LIB picks another import or
+# static library; GLFW's static glfw3.lib is built for the DLL C runtime
+# (/MD), these objects for the static one (cl's default /MT).
+# The GUI build compiles petersburg.c to its own object, so switching
+# GLFW on or off never links an object built the other way.
+PETERSBURG_CFLAGS =
+PETERSBURG_LIBS =
+PETERSBURG_OBJ = $(SRC)\petersburg.obj
+!IFDEF GLFW_DIR
+PETERSBURG_CFLAGS = /DUSSR_WITH_GLFW /I$(GLFW_DIR)\include
+!IFNDEF GLFW_LIB
+GLFW_LIB = $(GLFW_DIR)\lib-vc2022\glfw3dll.lib
+!ENDIF
+PETERSBURG_LIBS = $(GLFW_LIB) opengl32.lib gdi32.lib shell32.lib winmm.lib imm32.lib
+PETERSBURG_OBJ = $(SRC)\petersburg_glfw.obj
+!ENDIF
+
+# Optimized for speed by default, with whole-program optimization so the
+# VM inlines the value helpers in ussr.c; OPT=/Od LTCG= gives a
+# debugger-friendly build.
+OPT     = /O2 /GL
+LTCG    = /LTCG
+
+CFLAGS  = /nologo /W3 /Zi $(OPT) /DSTATIC_GETOPT /D_CRT_SECURE_NO_WARNINGS /DYY_NO_UNISTD_H /D_WIN32_WINNT=0x0600 /I$(SRC) /I$(WIN) $(PETERSBURG_CFLAGS)
+RCFLAGS = /nologo
+LDFLAGS = /nologo /Zi /Fe:ussr.exe
+LIBS    = user32.lib ws2_32.lib secur32.lib crypt32.lib ncrypt.lib advapi32.lib shell32.lib $(PETERSBURG_LIBS) /link /MANIFEST:NO $(LTCG)
+
+TARGET  = ussr.exe
+
+OBJS = \
+    $(SRC)\ussr.obj \
+    $(SRC)\pp.obj \
+    $(SRC)\main.obj \
+    $(SRC)\uno.obj \
+    $(SRC)\ussr_oop_builtins.obj \
+    $(SRC)\ussr_bytecode.obj \
+    $(SRC)\ussr_uuasm.obj \
+    $(SRC)\ussr_ru.obj \
+    $(SRC)\scheduler.obj \
+    $(PETERSBURG_OBJ) \
+    $(SRC)\eventq.obj \
+    $(SRC)\gc.obj \
+    $(SRC)\btree.obj \
+    $(SRC)\cffi.obj \
+    $(SRC)\parser.tab.obj \
+    $(SRC)\lexer.obj \
+    $(SRC)\prng64_xrp32.obj \
+	$(SRC)\autocomplete.obj \
+	$(SRC)\keybind.obj \
+	$(SRC)\alias.obj \
+	$(SRC)\history.obj \
+	$(SRC)\ai.obj \
+	$(SRC)\regex.obj \
+	$(SRC)\help.obj \
+	$(SRC)\completion_fs_win32.obj \
+	$(SRC)\socket_win32.obj \
+	$(SRC)\ryazan.obj \
+	$(SRC)\ryazan_schannel.obj \
+	$(WIN)\process_win32.obj \
+    $(WIN)\worstline.obj \
+    $(WIN)\getopt.obj \
+    ussr.res
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CC) $(LDFLAGS) $(OBJS) $(LIBS)
+
+# --- resources --------------------------------------------------------
+
+ussr.res: ussr.rc ussr.ico ussr.manifest
+	$(RC) $(RCFLAGS) /fo ussr.res ussr.rc
+
+# --- generated parser/lexer ------------------------------------------
+# Skipped when PREGENERATED=1 is passed on the nmake command line.
+
+!IFNDEF PREGENERATED
+$(SRC)\parser.tab.c $(SRC)\parser.tab.h: $(SRC)\parser.y
+	$(BISON) -d -o $(SRC)\parser.tab.c $(SRC)\parser.y
+
+$(SRC)\lexer.c: $(SRC)\lexer.l $(SRC)\parser.tab.h
+	$(FLEX) -o $(SRC)\lexer.c $(SRC)\lexer.l
+!ENDIF
+
+# --- object files -----------------------------------------------------
+
+$(SRC)\ussr.obj: $(SRC)\ussr.c $(SRC)\ussr.h $(SRC)\uthash.h $(SRC)\uno.h $(SRC)\ussr_oop_builtins.h $(SRC)\process.h $(SRC)\gc.h $(SRC)\prng64_xrp32.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ussr.obj $(SRC)\ussr.c
+
+$(SRC)\pp.obj: $(SRC)\pp.c $(SRC)\pp.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\pp.obj $(SRC)\pp.c
+
+$(SRC)\main.obj: $(SRC)\main.c $(WIN)\worstline.h $(WIN)\getopt.h $(SRC)\ussr.h $(SRC)\ussr_version.h $(SRC)\pp.h $(SRC)\uno.h $(SRC)\ussr_bytecode.h $(SRC)\ussr_uuasm.h $(SRC)\ussr_ru.h $(SRC)\vm.h $(SRC)\ussr_oop_builtins.h $(SRC)\autocomplete.h $(SRC)\keybind.h $(SRC)\alias.h $(SRC)\history.h $(SRC)\completion_fs.h $(SRC)\eventq.h $(SRC)\gc.h $(SRC)\prng64_xrp32.h $(SRC)\scheduler.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\main.obj $(SRC)\main.c
+
+$(SRC)\uno.obj: $(SRC)\uno.c $(SRC)\uno.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\uno.obj $(SRC)\uno.c
+
+$(SRC)\ussr_oop_builtins.obj: $(SRC)\ussr_oop_builtins.c $(SRC)\ussr_oop_builtins.h $(SRC)\uno.h $(SRC)\ussr.h $(SRC)\ai.h $(SRC)\help.h $(SRC)\keybind.h $(SRC)\alias.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ussr_oop_builtins.obj $(SRC)\ussr_oop_builtins.c
+
+$(SRC)\ussr_bytecode.obj: $(SRC)\ussr_bytecode.c $(SRC)\ussr_bytecode.h $(SRC)\ussr_uuasm.h $(SRC)\ussr.h $(SRC)\vm.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ussr_bytecode.obj $(SRC)\ussr_bytecode.c
+
+$(SRC)\ussr_uuasm.obj: $(SRC)\ussr_uuasm.c $(SRC)\ussr_uuasm.h $(SRC)\ussr_bytecode.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ussr_uuasm.obj $(SRC)\ussr_uuasm.c
+
+$(SRC)\ussr_ru.obj: $(SRC)\ussr_ru.c $(SRC)\ussr_ru.h $(SRC)\ussr_bytecode.h $(SRC)\ussr.h $(SRC)\ussr_version.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ussr_ru.obj $(SRC)\ussr_ru.c
+
+$(SRC)\scheduler.obj: $(SRC)\scheduler.c $(SRC)\scheduler.h $(SRC)\petersburg.h $(SRC)\vm.h $(SRC)\eventq.h $(SRC)\gc.h $(SRC)\ussr.h $(SRC)\ussr_bytecode.h $(SRC)\socket.h $(SRC)\ryazan.h $(SRC)\ussr_oop_builtins.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\scheduler.obj $(SRC)\scheduler.c
+
+$(PETERSBURG_OBJ): $(SRC)\petersburg.c $(SRC)\petersburg.h $(SRC)\petersburg_print.h $(SRC)\ttf.h $(SRC)\stb_image.h $(SRC)\scheduler.h $(SRC)\eventq.h
+	$(CC) $(CFLAGS) /c /Fo:$(PETERSBURG_OBJ) $(SRC)\petersburg.c
+
+$(SRC)\eventq.obj: $(SRC)\eventq.c $(SRC)\eventq.h $(SRC)\process.h $(SRC)\socket.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\eventq.obj $(SRC)\eventq.c
+
+$(SRC)\socket_win32.obj: $(SRC)\socket_win32.c $(SRC)\socket.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\socket_win32.obj $(SRC)\socket_win32.c
+
+$(SRC)\gc.obj: $(SRC)\gc.c $(SRC)\gc.h $(SRC)\uno.h $(SRC)\btree.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\gc.obj $(SRC)\gc.c
+
+$(SRC)\btree.obj: $(SRC)\btree.c $(SRC)\btree.h $(SRC)\uno.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\btree.obj $(SRC)\btree.c
+
+$(SRC)\cffi.obj: $(SRC)\cffi.c $(SRC)\cffi.h $(SRC)\uno.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\cffi.obj $(SRC)\cffi.c
+
+$(SRC)\parser.tab.obj: $(SRC)\parser.tab.c $(SRC)\parser.tab.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\parser.tab.obj $(SRC)\parser.tab.c
+
+$(SRC)\lexer.obj: $(SRC)\lexer.c $(SRC)\parser.tab.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\lexer.obj $(SRC)\lexer.c
+
+$(SRC)\prng64_xrp32.obj: $(SRC)\prng64_xrp32.c $(SRC)\prng64_xrp32.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\prng64_xrp32.obj $(SRC)\prng64_xrp32.c
+
+# --- REPL keys, AI prompt, help --------------------------------------
+
+$(SRC)\keybind.obj: $(SRC)\keybind.c $(SRC)\keybind.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\keybind.obj $(SRC)\keybind.c
+
+$(SRC)\regex.obj: $(SRC)\regex.c $(SRC)\regex.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\regex.obj $(SRC)\regex.c
+
+$(SRC)\ai.obj: $(SRC)\ai.c $(SRC)\ai.h $(SRC)\process.h $(SRC)\ussr_oop_builtins.h $(SRC)\ryazan.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ai.obj $(SRC)\ai.c
+
+$(SRC)\ryazan.obj: $(SRC)\ryazan.c $(SRC)\ryazan.h $(SRC)\ryazan_backend.h $(SRC)\socket.h $(SRC)\ussr_oop_builtins.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ryazan.obj $(SRC)\ryazan.c
+
+$(SRC)\ryazan_schannel.obj: $(SRC)\ryazan_schannel.c $(SRC)\ryazan_backend.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\ryazan_schannel.obj $(SRC)\ryazan_schannel.c
+
+$(SRC)\alias.obj: $(SRC)\alias.c $(SRC)\alias.h $(SRC)\ussr.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\alias.obj $(SRC)\alias.c
+
+$(SRC)\history.obj: $(SRC)\history.c $(SRC)\history.h $(SRC)\ussr_oop_builtins.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\history.obj $(SRC)\history.c
+
+$(SRC)\help.obj: $(SRC)\help.c $(SRC)\help.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\help.obj $(SRC)\help.c
+
+# --- autocomplete ----------------------------------------------------
+
+$(SRC)\autocomplete.obj: $(SRC)\autocomplete.c $(SRC)\autocomplete.h $(SRC)\completion_fs.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\autocomplete.obj $(SRC)\autocomplete.c
+
+$(SRC)\completion_fs_win32.obj: $(SRC)\completion_fs_win32.c $(SRC)\completion_fs.h
+	$(CC) $(CFLAGS) /c /Fo:$(SRC)\completion_fs_win32.obj $(SRC)\completion_fs_win32.c
+
+$(WIN)\process_win32.obj: $(WIN)\process_win32.c $(SRC)\process.h
+	$(CC) $(CFLAGS) /c /Fo:$(WIN)\process_win32.obj $(WIN)\process_win32.c
+
+$(WIN)\worstline.obj: $(WIN)\worstline.c $(WIN)\worstline.h
+	$(CC) $(CFLAGS) /c /Fo:$(WIN)\worstline.obj $(WIN)\worstline.c
+
+$(WIN)\getopt.obj: $(WIN)\getopt.c $(WIN)\getopt.h
+	$(CC) $(CFLAGS) /c /Fo:$(WIN)\getopt.obj $(WIN)\getopt.c
+
+clean:
+	-del /q $(SRC)\*.obj $(WIN)\*.obj $(TARGET) *.pdb *.res 2>NUL
+	-del /q $(SRC)\parser.tab.c $(SRC)\parser.tab.h $(SRC)\lexer.c 2>NUL
+
+.PHONY: all clean

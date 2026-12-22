@@ -1,0 +1,44 @@
+name: CI
+
+# The quick check for every pull request and push to main: one Linux job,
+# a debug build (no optimisation, so it compiles fast) and
+# tests/run_default.sh, the main suites with the ussr binary only.
+#
+# Everything else runs in run-all.yml, started by hand before tagging: both
+# platforms, tests/run_all.sh with the russia.su parity pass, the GUI tests,
+# the Ryazan TLS loopback and Moscow in QEMU.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (gcc debug, default tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flex bison libssl-dev pkg-config git
+
+      - name: Build (debug)
+        run: make -f ussr-ubuntu.mk -j"$(nproc)" DEBUG=1 RYAZAN_REQUIRE_TLS=1 ussr
+
+      - name: Test (default set)
+        run: sh tests/run_default.sh ./ussr
+
+      - name: Ver and Git interoperability
+        run: |
+          python3 src/ver/test_ver.py -v
+          python3 src/ver/test_git.py -v
+          VER_TEST_PORTABLE=1 python3 src/ver/test_git.py -v
